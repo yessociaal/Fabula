@@ -6,7 +6,7 @@ import { buildNameTable } from '@shared/naming'
 import { dialogueFor, variableResolver } from '@shared/stageView'
 import { api } from '../../api'
 import { Button } from '../../components/Button'
-import { Stage } from '../../components/Stage'
+import { Stage, stageBackgroundLayout } from '../../components/Stage'
 import { useKitStore } from '../../store/kitStore'
 import { useProjectStore } from '../../store/projectStore'
 import { useUiStore } from '../../store/uiStore'
@@ -245,6 +245,7 @@ function Run({ project, dir, fromSceneId, onRestart }: { project: Project; dir: 
             movie={state.movie ? { name: state.movie.assetId ? (project.assets[state.movie.assetId]?.name ?? null) : null } : null}
             ask={state.ask ? { prompt: state.ask.prompt, defaultText: state.ask.defaultText, maxLength: state.ask.maxLength } : null}
             onAnswer={(text) => send({ type: 'answer', text })}
+            backgroundLayout={stageBackgroundLayout(project)}
             screens={
               screenDefs.length > 0
                 ? {

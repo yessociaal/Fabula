@@ -269,7 +269,16 @@ export const projectSchema: z.ZodType<Project> = z.object({
   screenOrder: z.array(id),
   scriptFiles: z.array(scriptFileSchema),
   kits: z.array(z.string()),
-  look: z.record(z.string(), z.string())
+  look: z.record(z.string(), z.string()),
+  backgroundStyle: z
+    .object({
+      color: z.string(),
+      fit: z.enum(['original', 'contain', 'cover', 'fill']),
+      xalign: z.number(),
+      yalign: z.number(),
+      blur: z.number()
+    })
+    .optional()
 })
 
 export type ParseResult = { ok: true; project: Project } | { ok: false; error: string }

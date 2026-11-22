@@ -1,6 +1,7 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { Film, Music, Waves } from 'lucide-react'
-import type { Asset, Character, Id, ScreenDef } from '@shared/model'
+import type { Asset, BackgroundStyle, Character, Id, Project, ScreenDef } from '@shared/model'
+import { DEFAULT_BACKGROUND_STYLE, MAX_BACKGROUND_BLUR, backgroundStyleOf, blurApplies } from '@shared/backgroundStyle'
 import { PRESET_XALIGN, clamp01 } from '@shared/placement'
 import type { StageState } from '@shared/stage'
 import { parseRichText } from '@shared/richText'
@@ -55,16 +56,60 @@ export interface StageProps {
     variableNames?: Record<Id, string>
     onElementClick: (screenId: Id, elementId: Id) => void
   } | null
+  /** The story's background style and game size, so the preview matches the exported game. */
+  backgroundLayout?: StageBackgroundLayout
   className?: string
 }
 
+export interface StageBackgroundLayout {
+  style: BackgroundStyle
+  width: number
+  height: number
+}
+
+export function stageBackgroundLayout(project: Project): StageBackgroundLayout {
+  return { style: backgroundStyleOf(project), width: project.meta.width, height: project.meta.height }
+}
+
 /** An uploaded image, or a dashed outlined box with a name when the art is missing or will not load. Never invents art. */
-function Art({ asset, dir, label, className }: { asset: Asset | null; dir: string | null; label: string; className: string }) {
+function Art({ asset, dir, label, className, style }: { asset: Asset | null; dir: string | null; label: string; className: string; style?: CSSProperties }) {
   const [failed, setFailed] = useState<string | null>(null)
   if (!asset || !dir || failed === asset.file) {
     return <div className={`stage-missing ${className}`}>{label}</div>
   }
-  return <img className={className} src={api.assetUrl(dir, asset.file)} alt={label} draggable={false} onError={() => setFailed(asset.file)} />
+  return <img className={className} style={style} src={api.assetUrl(dir, asset.file)} alt={label} draggable={false} onError={() => setFailed(asset.file)} />
+}
+
+/** The background laid out the way the exported game lays it out (see the story's background style). */
+function BackgroundArt({ asset, dir, layout }: { asset: Asset | null; dir: string | null; layout: StageBackgroundLayout }) {
+  const label = asset ? asset.name : 'Missing background'
+  if (!asset || !dir) return <Art asset={null} dir={dir} label={label} className="stage-bg" />
+  const { style, width, height } = layout
+  const x = clamp01(style.xalign)
+  const y = clamp01(style.yalign)
+  let imgStyle: CSSProperties
+  if (style.fit === 'original' && asset.width && asset.height && width > 0 && height > 0) {
+    const w = (asset.width / width) * 100
+    const h = (asset.height / height) * 100
+    imgStyle = { width: `${w}%`, height: `${h}%`, left: `${(100 - w) * x}%`, top: `${(100 - h) * y}%` }
+  } else {
+    const fit = style.fit === 'original' ? 'contain' : style.fit
+    imgStyle = { inset: 0, width: '100%', height: '100%', objectFit: fit, objectPosition: `${x * 100}% ${y * 100}%` }
+  }
+  return (
+    <div className="stage-bg" style={{ background: style.color }} data-testid="stage-bg">
+      {blurApplies(style) && (
+        <Art
+          asset={asset}
+          dir={dir}
+          label=""
+          className="stage-bg-blur"
+          style={{ filter: `blur(calc(${Math.min(MAX_BACKGROUND_BLUR, style.blur)} * 100cqw / ${width || 1280}))` }}
+        />
+      )}
+      <Art asset={asset} dir={dir} label={label} className="stage-bg-img" style={imgStyle} />
+    </div>
+  )
 }
 
 function RichText({ text, resolveVariable }: { text: string; resolveVariable?: (name: string) => string | undefined }) {
@@ -145,6 +190,7 @@ export function Stage({
   onAnswer,
   drag,
   screens,
+  backgroundLayout,
   className
 }: StageProps) {
   const background = stage.background ? (assets[stage.background] ?? null) : null
@@ -200,7 +246,7 @@ export function Stage({
   return (
     <div className={frame} ref={root}>
       {stage.background !== null && (
-        <Art key={stage.background} asset={background} dir={dir} label={background ? background.name : 'Missing background'} className="stage-bg" />
+        <BackgroundArt key={stage.background} asset={background} dir={dir} layout={backgroundLayout ?? { style: DEFAULT_BACKGROUND_STYLE, width: 1280, height: 720 }} />
       )}
       {showChecker && (
         <div className="stage-checker">

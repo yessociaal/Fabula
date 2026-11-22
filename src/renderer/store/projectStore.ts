@@ -1,8 +1,10 @@
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { temporal } from 'zundo'
+import { backgroundStyleOf } from '@shared/backgroundStyle'
 import type {
   Asset,
+  BackgroundStyle,
   Block,
   BranchCase,
   Chapter,
@@ -91,6 +93,10 @@ export interface ProjectState {
   setLookValue(key: string, value: string): void
   /** Look & Feel: forget a value. */
   resetLookValue(key: string): void
+  /** Change the story-wide background layout (merged into the current one). */
+  setBackgroundStyle(patch: Partial<BackgroundStyle>): void
+  /** Back to Ren'Py's own behaviour (real size, black, nothing written to the game). */
+  resetBackgroundStyle(): void
 
   addScene(position: Position, name?: string): Id
   renameScene(sceneId: Id, name: string): void
@@ -347,6 +353,16 @@ export const useProjectStore = create<ProjectState>()(
         resetLookValue(key) {
           mutate((p) => {
             delete p.look[key]
+          })
+        },
+        setBackgroundStyle(patch) {
+          mutate((p) => {
+            p.backgroundStyle = { ...backgroundStyleOf(p), ...patch }
+          })
+        },
+        resetBackgroundStyle() {
+          mutate((p) => {
+            delete p.backgroundStyle
           })
         },
 

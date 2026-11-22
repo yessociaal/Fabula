@@ -12,9 +12,28 @@
 .stage-bg {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+}
+
+.stage-bg-img {
+  position: absolute;
+  max-width: none;
+}
+
+.stage-bg-img.stage-missing {
+  inset: 0;
+}
+
+.stage-bg-blur {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.stage-bg-blur.stage-missing {
+  display: none;
 }
 
 .stage-missing {

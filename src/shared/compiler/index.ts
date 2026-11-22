@@ -10,7 +10,9 @@ import { createCompileContext } from './context'
 import { kitFiles } from './kits'
 import { emitInterface } from './screens'
 import type { KitContext } from '../kits/types'
-import { pythonString, pythonValue } from './text'
+import { pythonFloat, pythonString, pythonValue } from './text'
+import { DEFAULT_BACKGROUND_STYLE, MAX_BACKGROUND_BLUR, blurApplies, isDefaultBackgroundStyle } from '../backgroundStyle'
+import { clamp01 } from '../placement'
 
 export interface CompileResult {
   files: { path: string; content: string }[]
@@ -29,6 +31,43 @@ function emitScene(scene: Scene, ctx: CompileContext): string {
   const ending = emitEnding(scene.ending, ctx)
   if (ending !== null) statements.push(ending)
   return [`label ${ctx.names.sceneLabels[scene.id]}:`, ...statements].join('\n\n')
+}
+
+/**
+ * The story-wide background layout. Each background picture used by the story gets an `image` definition that
+ * places it on a coloured, screen-sized backdrop, so every `scene bg …` line stays as it is. Nothing is written
+ * while the style is Ren'Py's own behaviour.
+ */
+function emitBackgroundStyle(project: Project, ctx: CompileContext): Section[] {
+  const style = project.backgroundStyle
+  if (!style || isDefaultBackgroundStyle(style)) return []
+  const used = new Map<string, string>()
+  for (const copy of ctx.copies.values()) {
+    const name = ctx.names.backgrounds[copy.assetId]
+    if (name !== undefined && copy.to.startsWith('images/bg/')) used.set(name, copy.to)
+  }
+  if (used.size === 0) return []
+  const size = `(${Math.round(project.meta.width)}, ${Math.round(project.meta.height)})`
+  const color = /^#[0-9a-fA-F]{6}$/.test(style.color) ? style.color.toLowerCase() : DEFAULT_BACKGROUND_STYLE.color
+  const layout = ['transform background_layout:']
+  if (style.fit !== 'original') layout.push(`    xysize ${size}`, `    fit "${style.fit}"`)
+  layout.push(`    xalign ${pythonFloat(clamp01(style.xalign))} yalign ${pythonFloat(clamp01(style.yalign))}`)
+  const sections: Section[] = [{ text: layout.join('\n') }]
+  const blur = blurApplies(style)
+  if (blur) {
+    const amount = pythonFloat(Math.min(MAX_BACKGROUND_BLUR, style.blur))
+    sections.push({ text: ['transform background_blur:', `    xysize ${size}`, '    fit "cover"', `    blur ${amount}`].join('\n') })
+  }
+  const images = [...used.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+  const lines = images.map(([name, path]) => {
+    const file = pythonString(path)
+    const parts = [`Solid(${pythonString(color)})`]
+    if (blur) parts.push(`At(${file}, background_blur)`)
+    parts.push(`At(${file}, background_layout)`, `xysize=${size}`)
+    return `image ${name} = Fixed(${parts.join(', ')})`
+  })
+  sections.push({ text: lines.join('\n') })
+  return sections
 }
 
 /** Compile the story. Pass the loaded kits as `{ kits }`; without them kit blocks, kit endings and kit files are left out. */
@@ -72,6 +111,7 @@ export function compileProject(project: Project, context: KitContext = {}): Comp
     variableLines.push(`default ${names.variableRefs[id]} = ${pythonValue(v.defaultValue)}`)
   }
   if (variableLines.length > 0) scriptSections.push({ text: variableLines.join('\n') })
+  const backgroundsAt = scriptSections.length
   for (const scene of startFirst(scenes.filter((s) => !inChapter(s)))) {
     scriptSections.push({ text: emitScene(scene, ctx), sceneId: scene.id })
   }
@@ -84,6 +124,9 @@ export function compileProject(project: Project, context: KitContext = {}): Comp
     if (mine.length === 0) continue
     groups.push({ file, sections: mine.map((s) => ({ text: emitScene(s, ctx), sceneId: s.id })) })
   }
+
+  const backgroundSections = emitBackgroundStyle(project, ctx)
+  if (backgroundSections.length > 0) groups[0].sections.splice(backgroundsAt, 0, ...backgroundSections)
 
   if (ctx.usesAmbient) {
     groups[0].sections.unshift({ text: 'init python:\n    renpy.music.register_channel("ambient", "sfx", loop=True)' })

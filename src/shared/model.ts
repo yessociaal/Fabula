@@ -20,6 +20,21 @@ export interface Project {
   scriptFiles: ScriptFile[]
   kits: string[]
   look: Record<string, string>
+  /** How every background is laid out. Missing in older story files: Ren'Py's own behaviour. */
+  backgroundStyle?: BackgroundStyle
+}
+
+export type BackgroundFit = 'original' | 'contain' | 'cover' | 'fill'
+
+export interface BackgroundStyle {
+  /** Shown behind the picture, "#rrggbb". */
+  color: string
+  fit: BackgroundFit
+  /** 0 = left / top, 1 = right / bottom. */
+  xalign: number
+  yalign: number
+  /** 0 = off. Otherwise a blurred, screen-filling copy of the picture fills the empty space around it. */
+  blur: number
 }
 
 export interface Scene {

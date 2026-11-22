@@ -4,7 +4,7 @@ import type { Scene } from '@shared/model'
 import { customPlacementFor } from '@shared/placement'
 import { appliedBlocks, computeStageAt } from '@shared/stage'
 import { dialogueFor, sceneSetsBackgroundAt } from '@shared/stageView'
-import { Stage, type StageDrag } from '../../components/Stage'
+import { Stage, stageBackgroundLayout, type StageDrag } from '../../components/Stage'
 import { pauseHistory, resumeHistory, useProjectStore } from '../../store/projectStore'
 import { useUiStore } from '../../store/uiStore'
 
@@ -67,6 +67,7 @@ export function EditorStage({ scene }: { scene: Scene }) {
         carryOverNote={!sceneSetsBackgroundAt(project, scene.id, path)}
         ambientName={ambient ? (project.assets[ambient]?.name ?? 'Missing sound') : null}
         drag={drag}
+        backgroundLayout={stageBackgroundLayout(project)}
       />
     </div>
   )

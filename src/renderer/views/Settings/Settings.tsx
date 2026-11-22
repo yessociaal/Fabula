@@ -7,6 +7,7 @@ import { CommitField } from '../../components/CommitField'
 import { toast } from '../../components/Toast'
 import { useProjectStore } from '../../store/projectStore'
 import { CreateGameModal } from './CreateGameModal'
+import { BackgroundStyleSection } from './BackgroundStyleSection'
 
 /** Settings view: story title, screen size, the linked Ren'Py game and the Ren'Py SDK. */
 export default function Settings() {
@@ -76,6 +77,8 @@ export default function Settings() {
           </p>
         </div>
       </section>
+
+      <BackgroundStyleSection />
 
       <section className="settings-section">
         <h2 className="settings-heading">Ren'Py game folder</h2>

@@ -19,7 +19,7 @@ export const RESERVED_WORDS: ReadonlySet<string> = new Set(
     'start quit main_menu splashscreen after_load before_main_menu after_warp left right center truecenter top bottom ' +
     'topleft topright default reset fade dissolve pixellate move ease hpunch vpunch blinds squares wipeleft wiperight ' +
     'slideleft slideright zoomin zoomout config gui persistent renpy store style layout define narrator centered extend ' +
-    'adv nvl menu bg black white say show hide scene play stop pause call jump label init python image transform screen'
+    'adv nvl menu bg black white say show hide scene play stop pause call jump label init python image transform screen background_layout background_blur'
   ).split(' ')
 )
 
