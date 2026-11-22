@@ -7,6 +7,10 @@ export interface UiState {
   view: View
   sceneId: Id | null
   selectedBlockId: Id | null
+  /** Every selected block in the Scene Editor (Ctrl+click, Shift+click). Always contains `selectedBlockId` when that is set. */
+  selectedBlockIds: Id[]
+  /** The background picture the Settings > Backgrounds panel shows first (set when coming from a Background block). */
+  backgroundFocusId: Id | null
   /** The screen open in the Screen Designer, and the element selected on its canvas. */
   screenId: Id | null
   selectedElementId: Id | null
@@ -25,6 +29,12 @@ export interface UiState {
   setView(view: View): void
   openScene(sceneId: Id): void
   selectBlock(blockId: Id | null): void
+  /** Open Settings with this background picture chosen in the Backgrounds panel. */
+  showBackgroundSettings(assetId: Id | null): void
+  /** Ctrl+click: add a block to the selection, or take it out. */
+  toggleBlockSelection(blockId: Id): void
+  /** Shift+click: select these blocks (in list order), keeping `primary` as the one the inspector shows. */
+  selectBlocks(blockIds: Id[], primary: Id): void
   /** Open the Screen Designer on a screen. */
   openScreen(screenId: Id | null, elementId?: Id | null): void
   selectElement(elementId: Id | null): void
@@ -44,6 +54,8 @@ const initial = {
   view: 'map' as View,
   sceneId: null as Id | null,
   selectedBlockId: null as Id | null,
+  selectedBlockIds: [] as Id[],
+  backgroundFocusId: null as Id | null,
   screenId: null as Id | null,
   selectedElementId: null as Id | null,
   selectedNodeIds: [] as Id[],
@@ -58,8 +70,16 @@ const initial = {
 export const useUiStore = create<UiState>()((set) => ({
   ...initial,
   setView: (view) => set({ view }),
-  openScene: (sceneId) => set({ view: 'scene', sceneId, selectedBlockId: null }),
-  selectBlock: (selectedBlockId) => set({ selectedBlockId }),
+  openScene: (sceneId) => set({ view: 'scene', sceneId, selectedBlockId: null, selectedBlockIds: [] }),
+  selectBlock: (selectedBlockId) => set({ selectedBlockId, selectedBlockIds: selectedBlockId ? [selectedBlockId] : [] }),
+  showBackgroundSettings: (backgroundFocusId) => set({ view: 'settings', backgroundFocusId }),
+  toggleBlockSelection: (blockId) =>
+    set((s) => {
+      if (!s.selectedBlockIds.includes(blockId)) return { selectedBlockIds: [...s.selectedBlockIds, blockId], selectedBlockId: blockId }
+      const rest = s.selectedBlockIds.filter((id) => id !== blockId)
+      return { selectedBlockIds: rest, selectedBlockId: s.selectedBlockId === blockId ? (rest[rest.length - 1] ?? null) : s.selectedBlockId }
+    }),
+  selectBlocks: (blockIds, primary) => set({ selectedBlockIds: blockIds.includes(primary) ? blockIds : [...blockIds, primary], selectedBlockId: primary }),
   openScreen: (screenId, elementId = null) => set({ view: 'screens', screenId, selectedElementId: elementId }),
   selectElement: (selectedElementId) => set({ selectedElementId }),
   setSelectedNodes: (selectedNodeIds) => set({ selectedNodeIds }),

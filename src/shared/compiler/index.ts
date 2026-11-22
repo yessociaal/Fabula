@@ -1,4 +1,4 @@
-import type { Id, Project, Scene } from '../model'
+import type { BackgroundStyle, Id, Project, Scene } from '../model'
 import { sceneOrder } from '../naming'
 import { scriptFilePath, usableScriptFiles } from '../scriptFiles'
 import type { AssetCopy } from './assets'
@@ -11,8 +11,10 @@ import { kitFiles } from './kits'
 import { emitInterface } from './screens'
 import type { KitContext } from '../kits/types'
 import { pythonFloat, pythonString, pythonValue } from './text'
-import { DEFAULT_BACKGROUND_STYLE, MAX_BACKGROUND_BLUR, blurApplies, isDefaultBackgroundStyle } from '../backgroundStyle'
+import { DEFAULT_BACKGROUND_STYLE, MAX_BACKGROUND_BLUR, backgroundStyleFor, blurApplies, isDefaultBackgroundStyle, zoomOf } from '../backgroundStyle'
 import { clamp01 } from '../placement'
+import { EXTRA_CHANNELS } from '../audio'
+import { TEXT_EFFECTS_FILE, TEXT_EFFECTS_RPY, usesTextEffects } from './textEffects'
 
 export interface CompileResult {
   files: { path: string; content: string }[]
@@ -34,40 +36,38 @@ function emitScene(scene: Scene, ctx: CompileContext): string {
 }
 
 /**
- * The story-wide background layout. Each background picture used by the story gets an `image` definition that
- * places it on a coloured, screen-sized backdrop, so every `scene bg …` line stays as it is. Nothing is written
- * while the style is Ren'Py's own behaviour.
+ * Background layout. Each background picture that is not shown Ren'Py's own way (its own setting, or the story-wide
+ * one) gets an `image` definition that places it on a coloured, screen-sized backdrop, so every `scene bg …` line
+ * stays as it is.
  */
 function emitBackgroundStyle(project: Project, ctx: CompileContext): Section[] {
-  const style = project.backgroundStyle
-  if (!style || isDefaultBackgroundStyle(style)) return []
-  const used = new Map<string, string>()
+  const used = new Map<string, { path: string; style: BackgroundStyle }>()
   for (const copy of ctx.copies.values()) {
     const name = ctx.names.backgrounds[copy.assetId]
-    if (name !== undefined && copy.to.startsWith('images/bg/')) used.set(name, copy.to)
+    if (name === undefined || !copy.to.startsWith('images/bg/')) continue
+    const style = backgroundStyleFor(project, project.assets[copy.assetId])
+    if (!isDefaultBackgroundStyle(style)) used.set(name, { path: copy.to, style })
   }
   if (used.size === 0) return []
   const size = `(${Math.round(project.meta.width)}, ${Math.round(project.meta.height)})`
-  const color = /^#[0-9a-fA-F]{6}$/.test(style.color) ? style.color.toLowerCase() : DEFAULT_BACKGROUND_STYLE.color
-  const layout = ['transform background_layout:']
-  if (style.fit !== 'original') layout.push(`    xysize ${size}`, `    fit "${style.fit}"`)
-  layout.push(`    xalign ${pythonFloat(clamp01(style.xalign))} yalign ${pythonFloat(clamp01(style.yalign))}`)
-  const sections: Section[] = [{ text: layout.join('\n') }]
-  const blur = blurApplies(style)
-  if (blur) {
-    const amount = pythonFloat(Math.min(MAX_BACKGROUND_BLUR, style.blur))
-    sections.push({ text: ['transform background_blur:', `    xysize ${size}`, '    fit "cover"', `    blur ${amount}`].join('\n') })
-  }
   const images = [...used.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-  const lines = images.map(([name, path]) => {
+  const lines = images.map(([name, { path, style }]) => {
     const file = pythonString(path)
+    const color = /^#[0-9a-fA-F]{6}$/.test(style.color) ? style.color.toLowerCase() : DEFAULT_BACKGROUND_STYLE.color
+    const layout: string[] = []
+    if (style.fit !== 'original') layout.push(`xysize=${size}`, `fit="${style.fit}"`)
+    layout.push(`xalign=${pythonFloat(clamp01(style.xalign))}`, `yalign=${pythonFloat(clamp01(style.yalign))}`)
+    const zoom = zoomOf(style)
+    if (zoom !== 1) layout.push(`zoom=${pythonFloat(Math.round(zoom * 100) / 100)}`)
     const parts = [`Solid(${pythonString(color)})`]
-    if (blur) parts.push(`At(${file}, background_blur)`)
-    parts.push(`At(${file}, background_layout)`, `xysize=${size}`)
+    if (blurApplies(style)) {
+      const amount = pythonFloat(Math.min(MAX_BACKGROUND_BLUR, style.blur))
+      parts.push(`At(${file}, Transform(xysize=${size}, fit="cover", blur=${amount}))`)
+    }
+    parts.push(`At(${file}, Transform(${layout.join(', ')}))`, `xysize=${size}`)
     return `image ${name} = Fixed(${parts.join(', ')})`
   })
-  sections.push({ text: lines.join('\n') })
-  return sections
+  return [{ text: lines.join('\n') }]
 }
 
 /** Compile the story. Pass the loaded kits as `{ kits }`; without them kit blocks, kit endings and kit files are left out. */
@@ -128,8 +128,10 @@ export function compileProject(project: Project, context: KitContext = {}): Comp
   const backgroundSections = emitBackgroundStyle(project, ctx)
   if (backgroundSections.length > 0) groups[0].sections.splice(backgroundsAt, 0, ...backgroundSections)
 
-  if (ctx.usesAmbient) {
-    groups[0].sections.unshift({ text: 'init python:\n    renpy.music.register_channel("ambient", "sfx", loop=True)' })
+  const channels = Object.keys(EXTRA_CHANNELS).filter((c) => ctx.channels.has(c))
+  if (channels.length > 0) {
+    const lines = channels.map((c) => `    renpy.music.register_channel(${pythonString(c)}, ${pythonString(EXTRA_CHANNELS[c].mixer)}, loop=True)`)
+    groups[0].sections.unshift({ text: ['init python:', ...lines].join('\n') })
   }
 
   const files: CompileResult['files'] = []
@@ -148,6 +150,9 @@ export function compileProject(project: Project, context: KitContext = {}): Comp
 
   const interfaceText = emitInterface(ctx)
   if (interfaceText !== null) files.push({ path: 'interface.rpy', content: interfaceText })
+
+  // Text effects ({shake}, {wave}) used anywhere in the generated text need their definitions in the game.
+  if (files.some((f) => usesTextEffects(f.content))) files.push({ path: TEXT_EFFECTS_FILE, content: TEXT_EFFECTS_RPY })
 
   // Script files the author wrote: each goes out exactly as typed, under its own name.
   for (const file of usableScriptFiles(project)) files.push({ path: scriptFilePath(file.name), content: file.content })

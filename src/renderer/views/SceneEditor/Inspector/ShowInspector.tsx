@@ -1,5 +1,5 @@
 import { Upload } from 'lucide-react'
-import type { CoreBlock, Placement, StagePosition, Transition } from '@shared/model'
+import type { CoreBlock, Placement, StagePosition } from '@shared/model'
 import { customPlacementFor } from '@shared/placement'
 import { ALLOWED_EXTENSIONS } from '@shared/assetTypes'
 import { importFiles } from '../../../assetImport'
@@ -7,10 +7,9 @@ import { AssetThumb } from '../../../components/AssetThumb'
 import { useFileInput } from '../../../components/DropZone'
 import { CharacterSelect } from '../../../components/EntitySelects'
 import { NumberField } from '../../../components/NumberField'
-import { Select } from '../../../components/Select'
 import { batch } from '../../../store/batch'
 import { useProjectStore } from '../../../store/projectStore'
-import { TRANSITION_OPTIONS } from '../editorHelpers'
+import { TransitionFields } from './TransitionFields'
 import { useBlockPatch, type InspectorProps } from './types'
 
 type Show = Extract<CoreBlock, { type: 'show' }>
@@ -121,7 +120,7 @@ export function ShowInspector({ sceneId, block }: InspectorProps<Show>) {
         <CustomPlacementFields placement={block.placement} onChange={(placement) => patch({ placement })} />
       )}
       <NumberField label="Layer order (higher is in front)" step={1} value={block.zorder} onChange={(zorder) => patch({ zorder: Math.round(zorder) })} />
-      <Select<Transition> label="Transition" value={block.transition} options={TRANSITION_OPTIONS} onChange={(transition) => patch({ transition })} />
+      <TransitionFields transition={block.transition} duration={block.duration} onChange={patch} />
     </>
   )
 }

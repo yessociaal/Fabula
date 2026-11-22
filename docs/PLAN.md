@@ -955,3 +955,13 @@ Importing existing `.rpy` scripts into the map · a visual animation (ATL keyfra
 7. Build game for sharing → the zip runs on its own.
 8. After Phase 15, a second story "Verification 2" exercising the wider coverage: an NVL character with a voiced line, a sub-scene, an inline If, a Terminal session with two leaving commands, a designed hub screen with hotspots, one hand-written script file, a changed font and text box. It must pass lint, play correctly in Ren'Py, and its exported files must contain no comments and no tool name (kit and script files included, except comments you typed yourself).
 9. UI checks are also done in a plain browser via `npm run dev:web` (mock API) so each screen can be inspected and clicked through quickly.
+
+## As built (after Phase 16: user requests, 2026-11-22)
+
+- **Audio.** Music channels: `music`, `music2`, `music3` (extra layers on the music mixer, registered in `init python` only when used) and `ambient`. Play music has `volume` (`play music "…" volume 0.6`). Play sound has `fadeIn`, `volume`, and a part of the file (`start`, `end`) picked on a waveform: `play sound "<from 1.25 to 3.0>audio/sfx/door.ogg" fadein 0.5 volume 0.8`. Stop works on Sound effects too (`stop sound fadeout 1.0`). New **Volume** block: `$ renpy.music.set_volume(0.3, delay=2.0, channel="music")`.
+- **Transition speed.** Background, Show, Hide and Transition blocks have an optional `duration`. At the normal speed the name is written (`with dissolve`); otherwise the same transition with that duration (`Dissolve(2.0)`, `Fade(1.0, 0.0, 1.0)`, `CropMove(…)`, `MoveTransition(…, enter=offscreenleft)`, `OldMoveTransition(…)`, `Move(…, delay=…)` for the punches).
+- **Text effects.** `{shake}`/`{wave}` (optionally `{shake=N}`/`{wave=N}`) are kept by the escaper; when any generated text uses one, the export adds `text_effects.rpy` (custom text tags that turn each letter into a small animated Text). `text_effects` is a reserved file name.
+- **Backgrounds.** Story-wide style plus an optional per-picture `asset.display`; both gained `zoom`. Each background that is not shown Ren'Py's own way gets `image bg x = Fixed(Solid(…), [At(file, Transform(…, blur=…))], At(file, Transform(…)), xysize=…)`.
+- **Block list.** Ctrl+click / Shift+click select several blocks; dragging one of them moves the group (`moveBlocks`, one undo step); Delete removes them (`deleteBlocks`).
+- **Undo in text boxes.** Ctrl+Z / Ctrl+Y in a story text box with nothing unsaved in it goes to the story's undo (so a text effect applied from the toolbar can be undone while the cursor is still in the box); while typing, the box's own undo works on the letters.
+- All new fields are optional, so older story files open unchanged.

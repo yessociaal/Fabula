@@ -86,7 +86,7 @@ export interface NameTable {
   screenElements: Record<Id, string>
 }
 
-const TAKEN_FILES = ['script', 'gui', 'screens', 'options', 'interface']
+const TAKEN_FILES = ['script', 'gui', 'screens', 'options', 'interface', 'text_effects']
 
 /** Screens that the standard Ren'Py project template (screens.rpy) defines. A designed screen must not take one of these names. */
 export const STANDARD_SCREENS: ReadonlySet<string> = new Set(

@@ -304,3 +304,31 @@
   opacity: 0.7;
   font-size: 0.8em;
 }
+
+/* Text effects in dialogue: {shake} and {wave}, like the game's text_effects.rpy. */
+.rt-shake,
+.rt-wave {
+  display: inline-block;
+  white-space: pre;
+}
+
+.rt-shake {
+  animation: rt-shake 200ms linear infinite;
+}
+
+.rt-wave {
+  animation: rt-wave 800ms ease-in-out infinite;
+}
+
+@keyframes rt-shake {
+  0% { transform: translate(0.1em, -0.1em); }
+  25% { transform: translate(-0.1em, 0.1em); }
+  50% { transform: translate(0.1em, 0.1em); }
+  75% { transform: translate(-0.1em, -0.1em); }
+  100% { transform: translate(0.1em, -0.1em); }
+}
+
+@keyframes rt-wave {
+  0%, 100% { transform: translateY(0.15em); }
+  50% { transform: translateY(-0.15em); }
+}

@@ -31,6 +31,8 @@ export function CommitField({ value, onCommit, placeholder, required, className,
       placeholder={placeholder}
       aria-label={rest['aria-label']}
       title={rest['aria-label']}
+      data-story-field=""
+      data-dirty={draft !== value ? 'true' : undefined}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {

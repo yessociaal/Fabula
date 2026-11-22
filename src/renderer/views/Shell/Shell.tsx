@@ -98,6 +98,12 @@ function TitleField() {
   )
 }
 
+function isStoryUndoKey(e: KeyboardEvent): boolean {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return false
+  const k = e.key.toLowerCase()
+  return k === 'z' || k === 'y'
+}
+
 export default function Shell() {
   const project = useProjectStore((s) => s.project)
   const view = useUiStore((s) => s.view)
@@ -114,7 +120,11 @@ export default function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
-      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+        // A story text box with nothing unsaved in it (for example right after a text effect was applied) hands
+        // Ctrl+Z / Ctrl+Y to the story's undo; while you are still typing, the box's own undo works on your letters.
+        if (!isStoryUndoKey(e) || !('storyField' in el.dataset) || el.dataset.dirty === 'true') return
+      }
       if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (document.querySelector('.modal-backdrop, .playtest')) return
         e.preventDefault()

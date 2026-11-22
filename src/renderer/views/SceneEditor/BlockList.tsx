@@ -39,6 +39,7 @@ function useBlockProblems(project: Project, sceneId: Id): Map<Id, RowProblem> {
 /** The scene's blocks as a tree: rows, with If and Choice blocks showing indented drop areas beneath them. */
 export function BlockList({ scene, project, drop }: BlockListProps) {
   const selectedBlockId = useUiStore((s) => s.selectedBlockId)
+  const selectedBlockIds = useUiStore((s) => s.selectedBlockIds)
   const selectBlock = useUiStore((s) => s.selectBlock)
   const problems = useBlockProblems(project, scene.id)
   const { setNodeRef, isOver } = useDroppable({ id: LIST_END })
@@ -52,8 +53,8 @@ export function BlockList({ scene, project, drop }: BlockListProps) {
   }, [selectedBlockId, total])
 
   const ctx = useMemo(
-    () => ({ sceneId: scene.id, project, problems, selectedBlockId, drop }),
-    [scene.id, project, problems, selectedBlockId, drop]
+    () => ({ sceneId: scene.id, project, problems, selectedBlockId, selectedIds: new Set(selectedBlockIds), drop }),
+    [scene.id, project, problems, selectedBlockId, selectedBlockIds, drop]
   )
 
   return (

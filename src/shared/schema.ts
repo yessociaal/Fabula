@@ -45,7 +45,17 @@ export const transitionSchema = z.enum([
   'zoomout'
 ])
 const stagePositionSchema = z.enum(['left', 'center', 'right'])
-const channelSchema = z.enum(['music', 'ambient'])
+const channelSchema = z.enum(['music', 'ambient', 'music2', 'music3'])
+const anyChannelSchema = z.enum(['music', 'ambient', 'music2', 'music3', 'sound'])
+const durationSchema = z.number().nullable().optional()
+export const backgroundStyleSchema = z.object({
+  color: z.string(),
+  fit: z.enum(['original', 'contain', 'cover', 'fill']),
+  xalign: z.number(),
+  yalign: z.number(),
+  blur: z.number(),
+  zoom: z.number().optional()
+})
 
 const placementSchema: z.ZodType<Placement> = z.union([
   z.object({ mode: z.literal('preset') }),
@@ -83,7 +93,7 @@ const params = z.record(z.string(), z.unknown())
 export const blockSchema: z.ZodType<Block> = z.lazy(() =>
   z.union([
     z.object({ id, type: z.literal('say'), characterId: nullableId, text: z.string(), voiceAssetId: nullableId }),
-    z.object({ id, type: z.literal('background'), assetId: nullableId, transition: transitionSchema }),
+    z.object({ id, type: z.literal('background'), assetId: nullableId, transition: transitionSchema, duration: durationSchema }),
     z.object({
       id,
       type: z.literal('show'),
@@ -92,22 +102,33 @@ export const blockSchema: z.ZodType<Block> = z.lazy(() =>
       position: stagePositionSchema,
       transition: transitionSchema,
       placement: placementSchema,
-      zorder: z.number()
+      zorder: z.number(),
+      duration: durationSchema
     }),
-    z.object({ id, type: z.literal('hide'), characterId: nullableId, transition: transitionSchema }),
+    z.object({ id, type: z.literal('hide'), characterId: nullableId, transition: transitionSchema, duration: durationSchema }),
     z.object({
       id,
       type: z.literal('playMusic'),
       assetId: nullableId,
       fadeIn: z.number(),
       loop: z.boolean(),
-      channel: channelSchema
+      channel: channelSchema,
+      volume: z.number().optional()
     }),
-    z.object({ id, type: z.literal('stopMusic'), fadeOut: z.number(), channel: channelSchema }),
-    z.object({ id, type: z.literal('playSound'), assetId: nullableId }),
+    z.object({ id, type: z.literal('stopMusic'), fadeOut: z.number(), channel: anyChannelSchema }),
+    z.object({
+      id,
+      type: z.literal('playSound'),
+      assetId: nullableId,
+      fadeIn: z.number().optional(),
+      volume: z.number().optional(),
+      start: z.number().optional(),
+      end: z.number().nullable().optional()
+    }),
+    z.object({ id, type: z.literal('volume'), channel: anyChannelSchema, volume: z.number(), fade: z.number() }),
     z.object({ id, type: z.literal('setVariable'), effect: effectSchema }),
     z.object({ id, type: z.literal('pause'), seconds: z.number().nullable() }),
-    z.object({ id, type: z.literal('transition'), transition: transitionSchema }),
+    z.object({ id, type: z.literal('transition'), transition: transitionSchema, duration: durationSchema }),
     z.object({ id, type: z.literal('visit'), sceneId: nullableId }),
     z.object({
       id,
@@ -213,7 +234,8 @@ const assetSchema: z.ZodType<Asset> = z.object({
   file: z.string(),
   width: z.number().nullable(),
   height: z.number().nullable(),
-  bytes: z.number()
+  bytes: z.number(),
+  display: backgroundStyleSchema.optional()
 })
 const scriptFileSchema: z.ZodType<ScriptFile> = z.object({ id, name: z.string(), content: z.string() })
 
@@ -270,15 +292,7 @@ export const projectSchema: z.ZodType<Project> = z.object({
   scriptFiles: z.array(scriptFileSchema),
   kits: z.array(z.string()),
   look: z.record(z.string(), z.string()),
-  backgroundStyle: z
-    .object({
-      color: z.string(),
-      fit: z.enum(['original', 'contain', 'cover', 'fill']),
-      xalign: z.number(),
-      yalign: z.number(),
-      blur: z.number()
-    })
-    .optional()
+  backgroundStyle: backgroundStyleSchema.optional()
 })
 
 export type ParseResult = { ok: true; project: Project } | { ok: false; error: string }

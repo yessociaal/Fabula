@@ -4,7 +4,7 @@ import { buildNameTable } from './naming'
 import { kitsInUse } from './kits/usage'
 
 /** File names (without `.rpy`) that Fabula or Ren'Py's own project template owns. Compared in lower case. */
-const RESERVED_STEMS: readonly string[] = ['script', 'gui', 'screens', 'options', 'interface']
+const RESERVED_STEMS: readonly string[] = ['script', 'gui', 'screens', 'options', 'interface', 'text_effects']
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
 const STEM_SHAPE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
 export const MAX_SCRIPT_FILE_STEM = 60

@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { Film, Music, Waves } from 'lucide-react'
 import type { Asset, BackgroundStyle, Character, Id, Project, ScreenDef } from '@shared/model'
-import { DEFAULT_BACKGROUND_STYLE, MAX_BACKGROUND_BLUR, backgroundStyleOf, blurApplies } from '@shared/backgroundStyle'
+import { DEFAULT_BACKGROUND_STYLE, MAX_BACKGROUND_BLUR, backgroundBox, backgroundStyleOf, blurApplies } from '@shared/backgroundStyle'
 import { PRESET_XALIGN, clamp01 } from '@shared/placement'
 import type { StageState } from '@shared/stage'
 import { parseRichText } from '@shared/richText'
@@ -84,17 +84,17 @@ function Art({ asset, dir, label, className, style }: { asset: Asset | null; dir
 function BackgroundArt({ asset, dir, layout }: { asset: Asset | null; dir: string | null; layout: StageBackgroundLayout }) {
   const label = asset ? asset.name : 'Missing background'
   if (!asset || !dir) return <Art asset={null} dir={dir} label={label} className="stage-bg" />
-  const { style, width, height } = layout
-  const x = clamp01(style.xalign)
-  const y = clamp01(style.yalign)
-  let imgStyle: CSSProperties
-  if (style.fit === 'original' && asset.width && asset.height && width > 0 && height > 0) {
-    const w = (asset.width / width) * 100
-    const h = (asset.height / height) * 100
-    imgStyle = { width: `${w}%`, height: `${h}%`, left: `${(100 - w) * x}%`, top: `${(100 - h) * y}%` }
-  } else {
-    const fit = style.fit === 'original' ? 'contain' : style.fit
-    imgStyle = { inset: 0, width: '100%', height: '100%', objectFit: fit, objectPosition: `${x * 100}% ${y * 100}%` }
+  const { width, height } = layout
+  // A picture with its own layout uses it; the others use the story-wide one.
+  const style = asset.display ?? layout.style
+  const box = backgroundBox(style, asset, width || 1280, height || 720)
+  const W = width || 1280
+  const H = height || 720
+  const imgStyle: CSSProperties = {
+    left: `${(box.left / W) * 100}%`,
+    top: `${(box.top / H) * 100}%`,
+    width: `${(box.width / W) * 100}%`,
+    height: `${(box.height / H) * 100}%`
   }
   return (
     <div className="stage-bg" style={{ background: style.color }} data-testid="stage-bg">
@@ -121,6 +121,21 @@ function RichText({ text, resolveVariable }: { text: string; resolveVariable?: (
         if (span.bold) style.push('rt-b')
         if (span.italic) style.push('rt-i')
         if (span.underline) style.push('rt-u')
+        if (span.effect) {
+          return (
+            <span key={i} className={style.join(' ')} style={span.color ? { color: span.color } : undefined}>
+              {[...span.text].map((ch, n) =>
+                ch === ' ' ? (
+                  ' '
+                ) : (
+                  <span key={n} className={`rt-${span.effect}`} style={{ animationDelay: `${span.effect === 'wave' ? (n % 10) * 80 : (n % 4) * 25}ms` }}>
+                    {ch}
+                  </span>
+                )
+              )}
+            </span>
+          )
+        }
         return style.length === 0 && !span.color ? (
           <span key={i}>{span.text}</span>
         ) : (

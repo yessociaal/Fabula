@@ -691,3 +691,13 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.block-ghost .ghost-count {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--accent);
+  color: #10131c;
+  font-weight: 600;
+}

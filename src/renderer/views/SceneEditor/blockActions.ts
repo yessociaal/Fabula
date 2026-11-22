@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { findBlockPath, getBlockAt, splitPath, type BlockPath } from '@shared/blockTree'
+import { findBlockPath, flattenBlocks, getBlockAt, splitPath, type BlockPath } from '@shared/blockTree'
 import type { CreatableBlockType, Id } from '@shared/model'
 import { toast } from '../../components/Toast'
 import { useProjectStore, type BlockResult } from '../../store/projectStore'
@@ -87,8 +87,43 @@ export function addDialogueBelow(sceneId: Id, blockId: Id, currentText: string):
   }
 }
 
+/**
+ * A mouse press on a row: Ctrl+click adds or removes the row from the selection, Shift+click selects every row
+ * from the last one clicked to this one, a plain click selects only this row. Pressing the drag handle of a row
+ * that is already part of a group keeps the group, so the whole group can be dragged.
+ */
+export function clickRow(sceneId: Id, blockId: Id, e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; target: EventTarget }): void {
+  const ui = useUiStore.getState()
+  if (e.ctrlKey || e.metaKey) {
+    ui.toggleBlockSelection(blockId)
+    return
+  }
+  const scene = sceneOf(sceneId)
+  if (e.shiftKey && scene && ui.selectedBlockId && ui.selectedBlockId !== blockId) {
+    const order = flattenBlocks(scene.blocks).map((x) => x.block.id)
+    const a = order.indexOf(ui.selectedBlockId)
+    const b = order.indexOf(blockId)
+    if (a !== -1 && b !== -1) {
+      ui.selectBlocks(order.slice(Math.min(a, b), Math.max(a, b) + 1), ui.selectedBlockId)
+      return
+    }
+  }
+  const onHandle = e.target instanceof Element && !!e.target.closest('.row-handle')
+  if (onHandle && ui.selectedBlockIds.length > 1 && ui.selectedBlockIds.includes(blockId)) return
+  ui.selectBlock(blockId)
+}
+
 export function deleteSelected(sceneId: Id): void {
   const scene = sceneOf(sceneId)
+  const group = useUiStore.getState().selectedBlockIds
+  if (scene && group.length > 1) {
+    const order = flattenBlocks(scene.blocks).map((x) => x.block.id)
+    const last = group.map((id) => order.indexOf(id)).reduce((m, i) => Math.max(m, i), -1)
+    const next = order.slice(last + 1).find((id) => !group.includes(id)) ?? order.slice(0, last).reverse().find((id) => !group.includes(id)) ?? null
+    store().deleteBlocks(sceneId, group)
+    useUiStore.getState().selectBlock(next && findBlockPath(sceneOf(sceneId)?.blocks ?? [], next) ? next : null)
+    return
+  }
   const sel = useUiStore.getState().selectedBlockId
   if (!scene || !sel || !findBlockPath(scene.blocks, sel)) return
   const next = selectionAfterDeleteAt(scene.blocks, sel)

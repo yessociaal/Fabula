@@ -57,6 +57,7 @@ import {
   blockHeight,
   containersEqual,
   findBlockPath,
+  flattenBlocks,
   fitsDepth,
   getBlockAt,
   isInsidePath,
@@ -97,6 +98,8 @@ export interface ProjectState {
   setBackgroundStyle(patch: Partial<BackgroundStyle>): void
   /** Back to Ren'Py's own behaviour (real size, black, nothing written to the game). */
   resetBackgroundStyle(): void
+  /** Give one background picture its own layout (merged into what it has, or into the story-wide one), or null to use the story-wide one again. */
+  setAssetDisplay(assetId: Id, patch: Partial<BackgroundStyle> | null): void
 
   addScene(position: Position, name?: string): Id
   renameScene(sceneId: Id, name: string): void
@@ -141,6 +144,10 @@ export interface ProjectState {
   moveBlock(sceneId: Id, from: number | BlockPath, to: number | BlockPath): BlockResult
   /** Deletes the block and everything inside it. */
   deleteBlock(sceneId: Id, blockId: Id): void
+  /** Move several blocks together to `to` (a path in the list as it is now), keeping their order. One undo step. */
+  moveBlocks(sceneId: Id, blockIds: Id[], to: BlockPath): BlockResult
+  /** Delete several blocks. One undo step. */
+  deleteBlocks(sceneId: Id, blockIds: Id[]): void
   /** The copy (with fresh ids all the way down) goes right after the original, in the same list. */
   duplicateBlock(sceneId: Id, blockId: Id): Id | null
 
@@ -365,6 +372,14 @@ export const useProjectStore = create<ProjectState>()(
             delete p.backgroundStyle
           })
         },
+        setAssetDisplay(assetId, patch) {
+          mutate((p) => {
+            const asset = p.assets[assetId]
+            if (!asset || asset.kind !== 'background') return
+            if (patch === null) delete asset.display
+            else asset.display = { ...(asset.display ?? backgroundStyleOf(p)), ...patch }
+          })
+        },
 
         // ----- scenes -----
         addScene(position, name) {
@@ -572,6 +587,56 @@ export const useProjectStore = create<ProjectState>()(
             toList.splice(Math.max(0, Math.min(at, toList.length)), 0, moved)
           })
           return { ok: true, id: block.id }
+        },
+        moveBlocks(sceneId, blockIds, to) {
+          const scene = findScene(get().project, sceneId)
+          if (!scene) return { ok: false, error: 'That scene no longer exists.' }
+          const wanted = new Set(blockIds)
+          // The selected blocks in list order, leaving out any that sit inside another selected block (they move with it).
+          const moving: { block: Block; path: BlockPath }[] = []
+          for (const entry of flattenBlocks(scene.blocks)) {
+            if (!wanted.has(entry.block.id)) continue
+            if (moving.some((m) => isInsidePath(entry.path, m.path))) continue
+            moving.push(entry)
+          }
+          if (moving.length === 0) return { ok: false, error: 'Those blocks no longer exist.' }
+          if (moving.length === 1) return get().moveBlock(sceneId, moving[0].path, to)
+          if (to.length === 0) return { ok: false, error: 'There is nowhere to put the blocks there.' }
+          if (moving.some((m) => to.length > m.path.length && isInsidePath(to, m.path))) {
+            return { ok: false, error: "Blocks can't be moved into one of themselves." }
+          }
+          if (moving.some((m) => !fitsDepth(to.length, blockHeight(m.block)))) return { ok: false, error: DEPTH_ERROR }
+          const dest = splitPath(to)
+          if (!resolveList(scene.blocks, dest.container)) return { ok: false, error: 'There is nowhere to put the blocks there.' }
+          const MARK = '__drop_marker__'
+          mutateScene(sceneId, (s) => {
+            const destList = resolveList(s.blocks, dest.container)
+            if (!destList) return
+            destList.splice(Math.max(0, Math.min(dest.index, destList.length)), 0, { id: MARK, type: 'clearPage' } as Block)
+            const taken: Block[] = []
+            for (const m of moving) {
+              const path = findBlockPath(s.blocks, m.block.id)
+              if (!path) continue
+              const { container, index } = splitPath(path)
+              const list = resolveList(s.blocks, container)
+              if (list) taken.push(...list.splice(index, 1))
+            }
+            const markPath = findBlockPath(s.blocks, MARK)
+            if (!markPath) return
+            const { container, index } = splitPath(markPath)
+            resolveList(s.blocks, container)?.splice(index, 1, ...taken)
+          })
+          return { ok: true, id: moving[0].block.id }
+        },
+        deleteBlocks(sceneId, blockIds) {
+          mutateScene(sceneId, (s) => {
+            for (const id of blockIds) {
+              const path = findBlockPath(s.blocks, id)
+              if (!path) continue
+              const { container, index } = splitPath(path)
+              resolveList(s.blocks, container)?.splice(index, 1)
+            }
+          })
         },
         deleteBlock(sceneId, blockId) {
           mutateScene(sceneId, (s) => {

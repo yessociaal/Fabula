@@ -6,7 +6,7 @@ import { DraftArea, type DraftAreaHandle } from '../../components/DraftArea'
 import { useKitStore } from '../../store/kitStore'
 import { useProjectStore } from '../../store/projectStore'
 import { useUiStore } from '../../store/uiStore'
-import { addDialogueBelow, useFocusRequest } from './blockActions'
+import { addDialogueBelow, clickRow, useFocusRequest } from './blockActions'
 import { blockIcon, kitBlockDef } from './blockMeta'
 import { summarizeBlock } from './blockSummaries'
 
@@ -69,7 +69,7 @@ function BlockRowInner({ block, sceneId, project, selected, problem }: BlockRowP
       aria-selected={selected}
       onMouseDown={(e) => {
         e.stopPropagation()
-        selectBlock(block.id)
+        clickRow(sceneId, block.id, e)
       }}
     >
       <button
@@ -94,7 +94,9 @@ function BlockRowInner({ block, sceneId, project, selected, problem }: BlockRowP
           aria-label="Dialogue text"
           placeholder="Type what is said…"
           value={block.text}
-          onFocus={() => selectBlock(block.id)}
+          onFocus={() => {
+            if (!useUiStore.getState().selectedBlockIds.includes(block.id)) selectBlock(block.id)
+          }}
           onCommit={(text) => updateBlock(sceneId, block.id, { text })}
           onKeyDown={(e, current) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

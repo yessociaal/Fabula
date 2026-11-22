@@ -42,8 +42,9 @@ export const PALETTE: PaletteEntry[] = [
   { key: 'show', type: 'show', label: 'Show' },
   { key: 'hide', type: 'hide', label: 'Hide' },
   { key: 'playMusic', type: 'playMusic', label: 'Music' },
-  { key: 'stopMusic', type: 'stopMusic', label: 'Stop music' },
+  { key: 'stopMusic', type: 'stopMusic', label: 'Stop music / sound' },
   { key: 'playSound', type: 'playSound', label: 'Sound' },
+  { key: 'volume', type: 'volume', label: 'Volume' },
   { key: 'setVariable', type: 'setVariable', label: 'Variable' },
   { key: 'pause', type: 'pause', label: 'Pause' },
   { key: 'transition', type: 'transition', label: 'Transition' }

@@ -35,7 +35,7 @@ import { Palette, PaletteGhost } from './Palette'
 import { SceneBar } from './SceneBar'
 import { useEditorKeys } from './useEditorKeys'
 
-type Dragging = { kind: 'palette'; entry: PaletteEntry } | { kind: 'block'; id: Id }
+type Dragging = { kind: 'palette'; entry: PaletteEntry } | { kind: 'block'; id: Id; group: Id[] }
 
 /**
  * Collision: the droppable under the pointer wins. Between two rows (or over a label) the nearest droppable by
@@ -58,7 +58,7 @@ const collide: CollisionDetection = (args) => {
   return scored.sort((x, y) => x.value - y.value).slice(0, 1)
 }
 
-function BlockGhost({ sceneId, id }: { sceneId: Id; id: Id }) {
+function BlockGhost({ sceneId, id, count }: { sceneId: Id; id: Id; count: number }) {
   const project = useProjectStore((s) => s.project)
   const scene = project?.scenes[sceneId]
   const path = scene ? findBlockPath(scene.blocks, id) : null
@@ -70,6 +70,7 @@ function BlockGhost({ sceneId, id }: { sceneId: Id; id: Id }) {
       <span className="row-icon">{blockIcon(block)}</span>
       <span className="row-title">{summary.title}</span>
       <span className="row-detail">{summary.detail}</span>
+      {count > 1 && <span className="ghost-count">{count} blocks</span>}
     </div>
   )
 }
@@ -77,6 +78,7 @@ function BlockGhost({ sceneId, id }: { sceneId: Id; id: Id }) {
 function Editor({ scene }: { scene: Scene }) {
   const project = useProjectStore((s) => s.project)!
   const moveBlock = useProjectStore((s) => s.moveBlock)
+  const moveBlocks = useProjectStore((s) => s.moveBlocks)
   const [dragging, setDragging] = useState<Dragging | null>(null)
   const [drop, setDrop] = useState<DropTarget | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -86,8 +88,11 @@ function Editor({ scene }: { scene: Scene }) {
     const entry = (e.active.data.current as { entry?: PaletteEntry } | undefined)?.entry
     if (entry) setDragging({ kind: 'palette', entry })
     else {
-      setDragging({ kind: 'block', id: String(e.active.id) })
-      useUiStore.getState().selectBlock(String(e.active.id))
+      const id = String(e.active.id)
+      const ui = useUiStore.getState()
+      const group = ui.selectedBlockIds.length > 1 && ui.selectedBlockIds.includes(id) ? ui.selectedBlockIds : [id]
+      if (group.length === 1) ui.selectBlock(id)
+      setDragging({ kind: 'block', id, group })
     }
   }
 
@@ -101,7 +106,12 @@ function Editor({ scene }: { scene: Scene }) {
     const dragged = e.active.rect.current.translated
     const y = pointerY ?? (dragged ? dragged.top + dragged.height / 2 : over.rect.top)
     const lowerHalf = y > over.rect.top + over.rect.height / 2
-    const height = dragging.kind === 'palette' ? (dragging.entry.kit ? 1 : blockHeight(createBlock(dragging.entry.type as CreatableBlockType))) : dragHeight(scene.blocks, dragging.id)
+    const height =
+      dragging.kind === 'palette'
+        ? dragging.entry.kit
+          ? 1
+          : blockHeight(createBlock(dragging.entry.type as CreatableBlockType))
+        : Math.max(...dragging.group.map((id) => dragHeight(scene.blocks, id)))
     const next = resolveDrop(scene.blocks, String(over.id), lowerHalf, height, dragging.kind === 'block' ? dragging.id : null)
     setDrop((prev) =>
       prev && next && prev.listKey === next.listKey && prev.index === next.index && prev.fits === next.fits ? prev : next
@@ -122,6 +132,10 @@ function Editor({ scene }: { scene: Scene }) {
       addEntryAtPath(scene.id, what.entry, target.path)
       return
     }
+    if (what.group.length > 1) {
+      reportRefusal(moveBlocks(scene.id, what.group, target.path))
+      return
+    }
     const from = findBlockPath(scene.blocks, what.id)
     if (from) reportRefusal(moveBlock(scene.id, from, target.path))
   }
@@ -140,7 +154,7 @@ function Editor({ scene }: { scene: Scene }) {
             <EndingPanel scene={scene} />
           </main>
           <DragOverlay dropAnimation={null}>
-            {dragging?.kind === 'palette' ? <PaletteGhost entry={dragging.entry} /> : dragging?.kind === 'block' ? <BlockGhost sceneId={scene.id} id={dragging.id} /> : null}
+            {dragging?.kind === 'palette' ? <PaletteGhost entry={dragging.entry} /> : dragging?.kind === 'block' ? <BlockGhost sceneId={scene.id} id={dragging.id} count={dragging.group.length} /> : null}
           </DragOverlay>
         </DndContext>
         <aside className="scene-side">

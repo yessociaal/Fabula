@@ -4,115 +4,19 @@ import type { Id, Project } from '@shared/model'
 import { CODE_BLOCK_NOTICE, CODE_ENDING_NOTICE, CODE_ENDING_TITLE, KIT_ENDING_NOTICE, kitBlockNotice, kitEndingTitle, start, step, type PlayInput, type PlayState } from '@shared/interpreter'
 import { buildNameTable } from '@shared/naming'
 import { dialogueFor, variableResolver } from '@shared/stageView'
-import { api } from '../../api'
 import { Button } from '../../components/Button'
 import { Stage, stageBackgroundLayout } from '../../components/Stage'
 import { useKitStore } from '../../store/kitStore'
 import { useProjectStore } from '../../store/projectStore'
 import { useUiStore } from '../../store/uiStore'
 import './playtest.css'
+import { useQuickPlayAudio } from './quickPlayAudio'
 
 export const BANNER_TEXT = "Quick preview. Use Play in Ren'Py to see the real game."
 
 function showValue(v: boolean | number | string): string {
   if (typeof v === 'boolean') return v ? 'True' : 'False'
   return typeof v === 'string' ? `"${v}"` : String(v)
-}
-
-/** Music and one-shot sounds through <audio>. Missing or unplayable files are ignored. */
-function useQuickPlayAudio(project: Project, dir: string | null, state: PlayState): void {
-  const music = useRef<HTMLAudioElement | null>(null)
-  const trackUrl = useRef<string | null>(null)
-  const musicId = state.stage.music
-  const loop = state.musicLoop
-  const ended = state.status === 'ended'
-
-  useEffect(() => {
-    const asset = musicId ? project.assets[musicId] : undefined
-    const url = asset && dir ? api.assetUrl(dir, asset.file) : null
-    if (!url) {
-      music.current?.pause()
-      trackUrl.current = null
-      return
-    }
-    if (!music.current) music.current = new Audio()
-    const el = music.current
-    el.loop = loop
-    if (trackUrl.current !== url) {
-      trackUrl.current = url
-      el.src = url
-      el.play().catch(() => undefined)
-    }
-  }, [musicId, loop, project, dir])
-
-  // The ambient track plays on its own second element, under the music.
-  const ambientEl = useRef<HTMLAudioElement | null>(null)
-  const ambientUrl = useRef<string | null>(null)
-  const ambientId = state.ambient
-  const ambientLoop = state.ambientLoop
-  useEffect(() => {
-    const asset = ambientId ? project.assets[ambientId] : undefined
-    const url = asset && dir ? api.assetUrl(dir, asset.file) : null
-    if (!url) {
-      ambientEl.current?.pause()
-      ambientUrl.current = null
-      return
-    }
-    if (!ambientEl.current) ambientEl.current = new Audio()
-    const el = ambientEl.current
-    el.loop = ambientLoop
-    if (ambientUrl.current !== url) {
-      ambientUrl.current = url
-      el.src = url
-      el.play().catch(() => undefined)
-    }
-  }, [ambientId, ambientLoop, project, dir])
-
-  // A voiced line plays once when its line appears; the next voiced line replaces it.
-  const voiceEl = useRef<HTMLAudioElement | null>(null)
-  useEffect(() => {
-    if (state.voiceSeq === 0 || !state.voice || !dir) return
-    const asset = project.assets[state.voice]
-    if (!asset) return
-    voiceEl.current?.pause()
-    const el = new Audio(api.assetUrl(dir, asset.file))
-    voiceEl.current = el
-    el.play().catch(() => undefined)
-    // only the counter should retrigger this
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.voiceSeq])
-
-  useEffect(() => {
-    if (ended) {
-      music.current?.pause()
-      trackUrl.current = null
-      ambientEl.current?.pause()
-      ambientUrl.current = null
-      voiceEl.current?.pause()
-    }
-  }, [ended])
-
-  useEffect(
-    () => () => {
-      music.current?.pause()
-      music.current = null
-      ambientEl.current?.pause()
-      ambientEl.current = null
-      voiceEl.current?.pause()
-      voiceEl.current = null
-    },
-    []
-  )
-
-  useEffect(() => {
-    if (state.soundSeq === 0 || !state.sound || !dir) return
-    const asset = project.assets[state.sound]
-    if (!asset) return
-    const el = new Audio(api.assetUrl(dir, asset.file))
-    el.play().catch(() => undefined)
-    // only the counter should retrigger this
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.soundSeq])
 }
 
 function Run({ project, dir, fromSceneId, onRestart }: { project: Project; dir: string | null; fromSceneId: Id | null; onRestart: () => void }) {

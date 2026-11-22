@@ -91,6 +91,8 @@ export function DraftArea({ value, onCommit, handle, rows = 1, className, onKeyD
       value={draft}
       placeholder={placeholder}
       aria-label={rest['aria-label']}
+      data-story-field=""
+      data-dirty={draft !== saved.current ? 'true' : undefined}
       onFocus={onFocus}
       onChange={(e) => {
         setDraft(e.target.value)

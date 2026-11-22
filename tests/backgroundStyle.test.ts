@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { redo, undo, useProjectStore } from '../src/renderer/store/projectStore'
-import { DEFAULT_BACKGROUND_STYLE, blurApplies, isDefaultBackgroundStyle } from '../src/shared/backgroundStyle'
+import { DEFAULT_BACKGROUND_STYLE, backgroundBox, blurApplies, isDefaultBackgroundStyle } from '../src/shared/backgroundStyle'
 import { compileProject } from '../src/shared/compiler'
 import { createAsset, createBlock, createProject } from '../src/shared/factory'
 import type { Block, Project } from '../src/shared/model'
@@ -35,7 +35,7 @@ describe('story-wide background style', () => {
   it('writes nothing new while no style is saved, or the saved style equals the default', () => {
     const p = story()
     const before = script(p)
-    expect(before).not.toContain('background_layout')
+    expect(before).not.toContain('image bg')
     expect(before).toContain('scene bg forest with fade')
     p.backgroundStyle = { ...DEFAULT_BACKGROUND_STYLE }
     expect(script(p)).toBe(before)
@@ -47,20 +47,13 @@ describe('story-wide background style', () => {
     const out = script(p)
     expect(out).toContain(
       [
-        'transform background_layout:',
-        '    xysize (1280, 720)',
-        '    fit "contain"',
-        '    xalign 0.5 yalign 0.5',
-        '',
-        'image bg forest = Fixed(Solid("#1b2030"), At("images/bg/bg forest.png", background_layout), xysize=(1280, 720))',
-        'image bg room = Fixed(Solid("#1b2030"), At("images/bg/bg room.jpg", background_layout), xysize=(1280, 720))'
+        'image bg forest = Fixed(Solid("#1b2030"), At("images/bg/bg forest.png", Transform(xysize=(1280, 720), fit="contain", xalign=0.5, yalign=0.5)), xysize=(1280, 720))',
+        'image bg room = Fixed(Solid("#1b2030"), At("images/bg/bg room.jpg", Transform(xysize=(1280, 720), fit="contain", xalign=0.5, yalign=0.5)), xysize=(1280, 720))'
       ].join('\n')
     )
     expect(out).not.toContain('unused')
     expect(out).toContain('scene bg forest with fade')
-    expect(out).not.toContain('background_blur')
-    expect(out).not.toMatch(/#(?![0-9a-f]{6}")/i)
-    // definitions come before the first label
+    expect(out).not.toContain('blur=')
     expect(out.indexOf('image bg forest')).toBeLessThan(out.indexOf('label start'))
   })
 
@@ -68,17 +61,15 @@ describe('story-wide background style', () => {
     const p = story()
     p.backgroundStyle = { color: '#000000', fit: 'original', xalign: 0, yalign: 0, blur: 0 }
     const out = script(p)
-    expect(out).toContain('transform background_layout:\n    xalign 0.0 yalign 0.0\n')
-    expect(out).not.toContain('fit "')
+    expect(out).toContain('At("images/bg/bg forest.png", Transform(xalign=0.0, yalign=0.0))')
+    expect(out).not.toContain('fit=')
   })
 
   it('a blur adds a blurred, screen-filling copy behind the picture', () => {
     const p = story()
     p.backgroundStyle = { color: '#000000', fit: 'contain', xalign: 0.5, yalign: 0.5, blur: 24 }
-    const out = script(p)
-    expect(out).toContain('transform background_blur:\n    xysize (1280, 720)\n    fit "cover"\n    blur 24.0')
-    expect(out).toContain(
-      'image bg forest = Fixed(Solid("#000000"), At("images/bg/bg forest.png", background_blur), At("images/bg/bg forest.png", background_layout), xysize=(1280, 720))'
+    expect(script(p)).toContain(
+      'image bg forest = Fixed(Solid("#000000"), At("images/bg/bg forest.png", Transform(xysize=(1280, 720), fit="cover", blur=24.0)), At("images/bg/bg forest.png", Transform(xysize=(1280, 720), fit="contain", xalign=0.5, yalign=0.5)), xysize=(1280, 720))'
     )
   })
 
@@ -86,8 +77,42 @@ describe('story-wide background style', () => {
     const p = story()
     p.backgroundStyle = { color: '#000000', fit: 'cover', xalign: 0.5, yalign: 0.5, blur: 24 }
     expect(blurApplies(p.backgroundStyle)).toBe(false)
-    expect(script(p)).not.toContain('background_blur')
-    expect(script(p)).toContain('fit "cover"')
+    expect(script(p)).not.toContain('blur=')
+    expect(script(p)).toContain('fit="cover"')
+  })
+
+  it('zoom is written after the scaling, and a zoomed-out Fill can use the blur again', () => {
+    const p = story()
+    p.backgroundStyle = { color: '#000000', fit: 'cover', xalign: 0.5, yalign: 0.5, blur: 10, zoom: 0.8 }
+    const out = script(p)
+    expect(out).toContain('fit="cover", xalign=0.5, yalign=0.5, zoom=0.8)')
+    expect(out).toContain('blur=10.0')
+  })
+
+  it('a picture with its own layout uses it; the others keep the story-wide one', () => {
+    const p = story()
+    p.backgroundStyle = { color: '#000000', fit: 'contain', xalign: 0.5, yalign: 0.5, blur: 0 }
+    const room = Object.values(p.assets).find((a) => a.name === 'Room')!
+    room.display = { color: '#ffffff', fit: 'original', xalign: 1, yalign: 0, blur: 0, zoom: 1.5 }
+    const out = script(p)
+    expect(out).toContain('image bg forest = Fixed(Solid("#000000"), At("images/bg/bg forest.png", Transform(xysize=(1280, 720), fit="contain", xalign=0.5, yalign=0.5)), xysize=(1280, 720))')
+    expect(out).toContain('image bg room = Fixed(Solid("#ffffff"), At("images/bg/bg room.jpg", Transform(xalign=1.0, yalign=0.0, zoom=1.5)), xysize=(1280, 720))')
+  })
+
+  it('only the pictures that need it get a definition when just one picture has its own layout', () => {
+    const p = story()
+    const room = Object.values(p.assets).find((a) => a.name === 'Room')!
+    room.display = { color: '#000000', fit: 'cover', xalign: 0.5, yalign: 0.5, blur: 0 }
+    const out = script(p)
+    expect(out).toContain('image bg room = ')
+    expect(out).not.toContain('image bg forest')
+  })
+
+  it('backgroundBox places the picture like the game does', () => {
+    const style = { color: '#000000', fit: 'contain' as const, xalign: 0.5, yalign: 0.5, blur: 0 }
+    expect(backgroundBox(style, { width: 800, height: 600 }, 1280, 720)).toEqual({ left: 160, top: 0, width: 960, height: 720 })
+    expect(backgroundBox({ ...style, fit: 'original', xalign: 0, yalign: 1 }, { width: 800, height: 600 }, 1280, 720)).toEqual({ left: 0, top: 120, width: 800, height: 600 })
+    expect(backgroundBox({ ...style, fit: 'cover', zoom: 2 }, { width: 1280, height: 720 }, 1280, 720)).toEqual({ left: -640, top: -360, width: 2560, height: 1440 })
   })
 
   it('output is deterministic and has no comments or tool names', () => {
@@ -140,5 +165,18 @@ describe('store actions', () => {
     expect(S().project!.backgroundStyle!.color).toBe('#ff0000')
     S().resetBackgroundStyle()
     expect(S().project!.backgroundStyle).toBeUndefined()
+  })
+
+  it('setAssetDisplay gives one picture its own layout, starting from the story-wide one, and null removes it', () => {
+    const S = () => useProjectStore.getState()
+    S().setBackgroundStyle({ fit: 'contain', color: '#112233' })
+    const forest = Object.values(S().project!.assets).find((a) => a.name === 'Forest')!
+    S().setAssetDisplay(forest.id, { zoom: 1.2 })
+    expect(S().project!.assets[forest.id].display).toEqual({ ...DEFAULT_BACKGROUND_STYLE, fit: 'contain', color: '#112233', zoom: 1.2 })
+    undo()
+    expect(S().project!.assets[forest.id].display).toBeUndefined()
+    redo()
+    S().setAssetDisplay(forest.id, null)
+    expect(S().project!.assets[forest.id].display).toBeUndefined()
   })
 })

@@ -272,3 +272,32 @@
   font-size: 12px;
   user-select: text;
 }
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  align-self: flex-start;
+}
+
+.segmented button {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 0;
+  cursor: pointer;
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+
+.segmented button.active {
+  color: var(--text);
+  background: var(--accent);
+  color: #10131c;
+  font-weight: 600;
+}

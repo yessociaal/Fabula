@@ -9,8 +9,8 @@ export function pythonString(s: string): string {
   return `"${escapeBasic(s)}"`
 }
 
-const FIXED_TAGS = ['{b}', '{/b}', '{i}', '{/i}', '{u}', '{/u}', '{/color}', '{/size}', '{w}', '{p}', '{/cps}']
-const ARG_TAG = /^\{(color=#[0-9a-fA-F]{6}|size=[0-9]{1,3}|cps=[0-9]{1,3})\}/
+const FIXED_TAGS = ['{b}', '{/b}', '{i}', '{/i}', '{u}', '{/u}', '{/color}', '{/size}', '{w}', '{p}', '{/cps}', '{shake}', '{/shake}', '{wave}', '{/wave}']
+const ARG_TAG = /^\{(color=#[0-9a-fA-F]{6}|size=[0-9]{1,3}|cps=[0-9]{1,3}|shake=[0-9]{1,2}|wave=[0-9]{1,2})\}/
 
 /** The text tag that starts at `s[i]` if it is one of the allowed ones with valid arguments, else null. */
 function keptTag(s: string, i: number): string | null {

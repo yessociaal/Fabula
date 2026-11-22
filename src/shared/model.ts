@@ -35,6 +35,8 @@ export interface BackgroundStyle {
   yalign: number
   /** 0 = off. Otherwise a blurred, screen-filling copy of the picture fills the empty space around it. */
   blur: number
+  /** Extra scale after the scaling mode, 1 = none. Missing = 1. */
+  zoom?: number
 }
 
 export interface Scene {
@@ -77,11 +79,14 @@ export type Placement =
   | { mode: 'preset' }
   | { mode: 'custom'; xalign: number; yalign: number; zoom: number; rotate: number; alpha: number }
 
-export type AudioChannel = 'music' | 'ambient'
+/** Music channels. `music2` and `music3` are extra music layers that play at the same time as `music`. */
+export type AudioChannel = 'music' | 'ambient' | 'music2' | 'music3'
+/** Every channel a block can stop or change the volume of: the music channels and sound effects. */
+export type AnyAudioChannel = AudioChannel | 'sound'
 
 export type CoreBlock =
   | { id: Id; type: 'say'; characterId: Id | null; text: string; voiceAssetId: Id | null }
-  | { id: Id; type: 'background'; assetId: Id | null; transition: Transition }
+  | { id: Id; type: 'background'; assetId: Id | null; transition: Transition; duration?: number | null }
   | {
       id: Id
       type: 'show'
@@ -91,8 +96,9 @@ export type CoreBlock =
       transition: Transition
       placement: Placement
       zorder: number
+      duration?: number | null
     }
-  | { id: Id; type: 'hide'; characterId: Id | null; transition: Transition }
+  | { id: Id; type: 'hide'; characterId: Id | null; transition: Transition; duration?: number | null }
   | {
       id: Id
       type: 'playMusic'
@@ -100,12 +106,27 @@ export type CoreBlock =
       fadeIn: number
       loop: boolean
       channel: AudioChannel
+      /** 0 to 1, how loud this track plays at most. Missing = 1. */
+      volume?: number
     }
-  | { id: Id; type: 'stopMusic'; fadeOut: number; channel: AudioChannel }
-  | { id: Id; type: 'playSound'; assetId: Id | null }
+  | { id: Id; type: 'stopMusic'; fadeOut: number; channel: AnyAudioChannel }
+  | {
+      id: Id
+      type: 'playSound'
+      assetId: Id | null
+      fadeIn?: number
+      /** 0 to 1. Missing = 1. */
+      volume?: number
+      /** Seconds into the file where the sound starts. Missing or 0 = the beginning. */
+      start?: number
+      /** Seconds into the file where the sound stops. Missing or null = the end of the file. */
+      end?: number | null
+    }
+  /** Change how loud a channel is from here on, optionally fading to the new level. */
+  | { id: Id; type: 'volume'; channel: AnyAudioChannel; volume: number; fade: number }
   | { id: Id; type: 'setVariable'; effect: Effect }
   | { id: Id; type: 'pause'; seconds: number | null }
-  | { id: Id; type: 'transition'; transition: Transition }
+  | { id: Id; type: 'transition'; transition: Transition; duration?: number | null }
 
 export interface Prompt {
   characterId: Id | null
@@ -224,6 +245,8 @@ export interface Asset {
   width: number | null
   height: number | null
   bytes: number
+  /** Backgrounds only: how this picture is laid out, instead of the story-wide background style. */
+  display?: BackgroundStyle
 }
 
 export interface ScriptFile {

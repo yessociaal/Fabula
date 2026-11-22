@@ -25,6 +25,7 @@ import { StopMusicInspector } from './StopMusicInspector'
 import { TransitionInspector } from './TransitionInspector'
 import { VariableInspector } from './VariableInspector'
 import { VisitInspector } from './VisitInspector'
+import { VolumeInspector } from './VolumeInspector'
 import { WindowInspector } from './WindowInspector'
 
 function Fields({ sceneId, block, path }: { sceneId: Id; block: Block; path: BlockPath }) {
@@ -44,6 +45,8 @@ function Fields({ sceneId, block, path }: { sceneId: Id; block: Block; path: Blo
       return <StopMusicInspector {...p} block={block} />
     case 'playSound':
       return <PlaySoundInspector {...p} block={block} />
+    case 'volume':
+      return <VolumeInspector {...p} block={block} />
     case 'setVariable':
       return <VariableInspector {...p} block={block} />
     case 'pause':

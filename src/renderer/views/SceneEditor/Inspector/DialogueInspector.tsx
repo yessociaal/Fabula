@@ -133,6 +133,8 @@ export function DialogueInspector({ sceneId, block }: InspectorProps<Say>) {
         {textButton('Wait for click', 'Insert {w}: the line waits for a click here, then goes on', () => insert('{w}'))}
         {textButton('Pause', 'Insert {p}: the line waits for a click here, then starts a new paragraph', () => insert('{p}'))}
         {textButton('Speed', 'Speed: wrap the selected text in {cps=…} (characters per second)', () => setPanel(panel === 'speed' ? null : 'speed'), panel === 'speed')}
+        {textButton('Shake', 'Shake: the selected letters jitter. Wraps them in {shake}…{/shake}', () => wrap('{shake}', '{/shake}'))}
+        {textButton('Wave', 'Wave: the selected letters bob up and down. Wraps them in {wave}…{/wave}', () => wrap('{wave}', '{/wave}'))}
       </div>
       {panel === 'color' && (
         <div className="tool-panel">

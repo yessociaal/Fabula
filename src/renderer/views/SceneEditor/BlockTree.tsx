@@ -19,6 +19,8 @@ export interface TreeContextValue {
   project: Project
   problems: Map<Id, RowProblem>
   selectedBlockId: Id | null
+  /** All selected blocks (Ctrl+click / Shift+click). */
+  selectedIds: ReadonlySet<Id>
   /** Where the dragged block or palette entry would land, or null. */
   drop: DropTarget | null
 }
@@ -39,7 +41,7 @@ function InsertLine({ listKey, index }: { listKey: string; index: number }) {
 
 /** The rows of one list of blocks (the scene's own, or one area of a container), each followed by its own areas. */
 export function BlockItems({ blocks, parentId, branch }: { blocks: Block[]; parentId: Id | null; branch: BranchKey | null }) {
-  const { sceneId, project, problems, selectedBlockId } = useTree()
+  const { sceneId, project, problems, selectedIds } = useTree()
   const listKey = listKeyOf(parentId, branch)
   return (
     <>
@@ -50,7 +52,7 @@ export function BlockItems({ blocks, parentId, branch }: { blocks: Block[]; pare
             block={block}
             sceneId={sceneId}
             project={project}
-            selected={block.id === selectedBlockId}
+            selected={selectedIds.has(block.id)}
             problem={problems.get(block.id) ?? null}
           />
           {block.type === 'if' && (

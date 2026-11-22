@@ -6,6 +6,7 @@ import { audioPath, backgroundPath, lookupAsset, moviePath, spritePath } from '.
 import type { AssetCopy } from './assets'
 import type { LoadedKit } from '../kits/types'
 import { emitKitBlock } from './kits'
+import { EXTRA_CHANNELS, channelAssetKind, customDuration, soundRange, volumeOf } from '../audio'
 import { escapeSayText, pythonDuration, pythonFloat, pythonNumber, pythonString, pythonValue } from './text'
 
 export interface CompileContext {
@@ -13,8 +14,10 @@ export interface CompileContext {
   names: NameTable
   knownVariables: ReadonlySet<string>
   copies: Map<string, AssetCopy>
-  /** Set while emitting when any block uses the ambient channel, so that the channel gets registered once. */
-  usesAmbient: boolean
+  /** Extra audio channels the story uses (ambient, music layers), so that each gets registered once. */
+  channels: Set<string>
+  /** Custom text effects used in dialogue ({shake}, {wave}), so that their code is written once. */
+  textEffects: Set<string>
   /** The kits the story can use (loaded kit folders). Empty when none are installed. */
   kits: readonly LoadedKit[]
   /** Label of the scene being emitted, for kit templates. */
@@ -38,8 +41,62 @@ export function conditionPython(condition: Condition, ctx: CompileContext): stri
   return conditionToPython(usable, (id) => ctx.names.variableRefs[id])
 }
 
-function withTransition(line: string, transition: Transition): string {
-  return transition === 'none' ? line : `${line} with ${transition}`
+const MOVE_SIDE: Partial<Record<Transition, string>> = {
+  moveinleft: 'enter=offscreenleft',
+  moveinright: 'enter=offscreenright',
+  moveoutleft: 'leave=offscreenleft',
+  moveoutright: 'leave=offscreenright'
+}
+
+/** The transition as Ren'Py writes it: its name, or the same transition with another duration. */
+export function transitionExpr(transition: Transition, duration?: number | null): string {
+  const d = customDuration(transition, duration)
+  if (d === null) return transition
+  const s = pythonDuration(Math.round(d * 1000) / 1000)
+  switch (transition) {
+    case 'dissolve':
+      return `Dissolve(${s})`
+    case 'fade': {
+      const half = pythonDuration(Math.round((d / 2) * 1000) / 1000)
+      return `Fade(${half}, 0.0, ${half})`
+    }
+    case 'pixellate':
+      return `Pixellate(${s}, 5)`
+    case 'wipeleft':
+    case 'wiperight':
+    case 'slideleft':
+    case 'slideright':
+      return `CropMove(${s}, "${transition}")`
+    case 'moveinleft':
+    case 'moveinright':
+    case 'moveoutleft':
+    case 'moveoutright':
+      return `MoveTransition(${s}, ${MOVE_SIDE[transition]})`
+    case 'zoomin':
+      return `OldMoveTransition(${s}, enter_factory=ZoomInOut(0.01, 1.0))`
+    case 'zoomout':
+      return `OldMoveTransition(${s}, leave_factory=ZoomInOut(1.0, 0.01))`
+    case 'hpunch':
+      return `Move((15, 0), (-15, 0), 0.1, bounce=True, repeat=True, delay=${s})`
+    case 'vpunch':
+      return `Move((0, 10), (0, -10), 0.1, bounce=True, repeat=True, delay=${s})`
+    default:
+      return transition
+  }
+}
+
+function withTransition(line: string, transition: Transition, duration?: number | null): string {
+  return transition === 'none' ? line : `${line} with ${transitionExpr(transition, duration)}`
+}
+
+/** Seconds in an audio file spec, at most three decimals: 1.25 -> "1.25", 2 -> "2.0". */
+function trimSeconds(n: number): string {
+  return pythonDuration(Math.round(n * 1000) / 1000)
+}
+
+/** A Ren'Py volume: 0.0 to 1.0, at most two decimals. */
+function pythonVolume(v: number | undefined): string {
+  return pythonDuration(Math.round(volumeOf(v) * 100) / 100)
 }
 
 export function useAsset(ctx: CompileContext, assetId: Id, to: string): void {
@@ -128,12 +185,12 @@ export function emitBlock(block: Block, ctx: CompileContext): string | null {
       return `voice ${pythonString(voiceTo)}\n${line}`
     }
     case 'background': {
-      if (block.assetId === null) return withTransition('scene black', block.transition)
+      if (block.assetId === null) return withTransition('scene black', block.transition, block.duration)
       const asset = lookupAsset(project, block.assetId)
       const to = asset ? backgroundPath(asset, names) : null
       if (!asset || to === null) return null
       useAsset(ctx, asset.id, to)
-      return withTransition(`scene ${names.backgrounds[asset.id]}`, block.transition)
+      return withTransition(`scene ${names.backgrounds[asset.id]}`, block.transition, block.duration)
     }
     case 'show': {
       if (block.characterId === null || block.expressionId === null) return null
@@ -153,31 +210,32 @@ export function emitBlock(block: Block, ctx: CompileContext): string | null {
         if (p.zoom !== 1) lines.push(`    zoom ${pythonNumber(p.zoom)}`)
         if (p.rotate !== 0) lines.push(`    rotate ${pythonNumber(p.rotate)}`)
         if (p.alpha !== 1) lines.push(`    alpha ${pythonNumber(p.alpha)}`)
-        if (block.transition !== 'none') lines.push(`with ${block.transition}`)
+        if (block.transition !== 'none') lines.push(`with ${transitionExpr(block.transition, block.duration)}`)
         return lines.join('\n')
       }
-      return withTransition(`show ${tag} ${attribute} at ${block.position}${layer}`, block.transition)
+      return withTransition(`show ${tag} ${attribute} at ${block.position}${layer}`, block.transition, block.duration)
     }
     case 'hide': {
       if (block.characterId === null) return null
       const tag = names.characters[block.characterId]
       if (tag === undefined) return null
-      return withTransition(`hide ${tag}`, block.transition)
+      return withTransition(`hide ${tag}`, block.transition, block.duration)
     }
     case 'playMusic': {
-      const kind = block.channel === 'ambient' ? 'ambient' : 'music'
+      const kind = channelAssetKind(block.channel)
       const asset = lookupAsset(project, block.assetId)
       const to = asset && asset.kind === kind ? audioPath(asset, names) : null
       if (!asset || to === null) return null
       useAsset(ctx, asset.id, to)
-      if (kind === 'ambient') ctx.usesAmbient = true
+      if (EXTRA_CHANNELS[block.channel]) ctx.channels.add(block.channel)
       let line = `play ${block.channel} ${pythonString(to)}`
       if (block.fadeIn > 0) line += ` fadein ${pythonDuration(block.fadeIn)}`
+      if (volumeOf(block.volume) < 1) line += ` volume ${pythonVolume(block.volume)}`
       if (!block.loop) line += ' noloop'
       return line
     }
     case 'stopMusic': {
-      if (block.channel === 'ambient') ctx.usesAmbient = true
+      if (EXTRA_CHANNELS[block.channel]) ctx.channels.add(block.channel)
       const line = `stop ${block.channel}`
       return block.fadeOut > 0 ? `${line} fadeout ${pythonDuration(block.fadeOut)}` : line
     }
@@ -186,14 +244,26 @@ export function emitBlock(block: Block, ctx: CompileContext): string | null {
       const to = asset && asset.kind === 'sound' ? audioPath(asset, names) : null
       if (!asset || to === null) return null
       useAsset(ctx, asset.id, to)
-      return `play sound ${pythonString(to)}`
+      const range = soundRange(block.start, block.end)
+      const spec: string[] = []
+      if (range.start > 0) spec.push(`from ${trimSeconds(range.start)}`)
+      if (range.end !== null) spec.push(`to ${trimSeconds(range.end)}`)
+      let line = `play sound ${pythonString(spec.length > 0 ? `<${spec.join(' ')}>${to}` : to)}`
+      if (block.fadeIn !== undefined && block.fadeIn > 0) line += ` fadein ${pythonDuration(block.fadeIn)}`
+      if (volumeOf(block.volume) < 1) line += ` volume ${pythonVolume(block.volume)}`
+      return line
+    }
+    case 'volume': {
+      if (EXTRA_CHANNELS[block.channel]) ctx.channels.add(block.channel)
+      const delay = block.fade > 0 ? `, delay=${pythonDuration(block.fade)}` : ''
+      return `$ renpy.music.set_volume(${pythonVolume(block.volume)}${delay}, channel=${pythonString(block.channel)})`
     }
     case 'setVariable':
       return emitEffect(block.effect, ctx)
     case 'pause':
       return block.seconds === null ? 'pause' : `pause ${pythonDuration(block.seconds)}`
     case 'transition':
-      return block.transition === 'none' ? null : `with ${block.transition}`
+      return block.transition === 'none' ? null : `with ${transitionExpr(block.transition, block.duration)}`
     case 'ask': {
       const variable = block.variableId === null ? undefined : project.variables[block.variableId]
       const name = variableName(ctx, block.variableId)

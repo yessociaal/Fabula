@@ -12,7 +12,8 @@ export function createCompileContext(project: Project, context: KitContext = {})
     names,
     knownVariables: new Set(Object.values(names.variableRefs)),
     copies: new Map<string, AssetCopy>(),
-    usesAmbient: false,
+    channels: new Set<string>(),
+    textEffects: new Set<string>(),
     kits: context.kits ?? [],
     sceneLabel: ''
   }

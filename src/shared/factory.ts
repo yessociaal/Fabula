@@ -92,6 +92,8 @@ export function createBlock(type: CreatableBlockType): Block {
       return { id, type, fadeOut: 0, channel: 'music' }
     case 'playSound':
       return { id, type, assetId: null }
+    case 'volume':
+      return { id, type, channel: 'music', volume: 0.5, fade: 1 }
     case 'setVariable':
       return { id, type, effect: createEffect() }
     case 'pause':

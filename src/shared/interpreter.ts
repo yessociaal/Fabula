@@ -1,5 +1,6 @@
 import { getBlockAt, resolveList, type BlockPath } from './blockTree'
-import type { Effect, Id, Project, Scalar } from './model'
+import type { AnyAudioChannel, AudioChannel, Effect, Id, Project, Scalar } from './model'
+import { soundRange, volumeOf } from './audio'
 import { evaluateCondition, type VariableValues } from './conditions'
 import { applyBlockToStage, type StageState } from './stage'
 import { actionOf, leaveElements } from './screens'
@@ -29,6 +30,25 @@ export interface ReturnPoint {
   cursor: BlockPath
 }
 
+/** A track playing on a music channel. `seq` changes each time a Play block (re)starts the channel. */
+export interface PlayTrack {
+  assetId: Id
+  loop: boolean
+  volume: number
+  fadeIn: number
+  seq: number
+}
+
+/** The latest sound effect: which part of the file plays, how loud and how it fades in. */
+export interface PlaySoundEffect {
+  assetId: Id
+  volume: number
+  fadeIn: number
+  start: number
+  end: number | null
+  seq: number
+}
+
 export interface PlayState {
   sceneId: Id | null
   /**
@@ -52,6 +72,16 @@ export interface PlayState {
   /** The ambient track (second audio channel) and whether it loops. */
   ambient: Id | null
   ambientLoop: boolean
+  /** What plays on every music channel (music, the extra layers, ambient). */
+  tracks: Partial<Record<AudioChannel, PlayTrack>>
+  /** The latest Stop block per channel (sound effects included), with its fade out. */
+  stops: Partial<Record<AnyAudioChannel, { fadeOut: number; seq: number }>>
+  /** Channel volumes set by Volume blocks (1 = as started). */
+  volumes: Partial<Record<AnyAudioChannel, { volume: number; fade: number; seq: number }>>
+  /** The latest sound effect with its options; the view plays it when `seq` changes. */
+  soundEffect: PlaySoundEffect | null
+  /** Increases with every audio change, to give each one its own `seq`. */
+  audioSeq: number
   line: PlayLine | null
   /** Waiting for the player to type an answer (Ask the player). */
   ask: PlayAsk | null
@@ -151,7 +181,10 @@ function cloneState(s: PlayState): PlayState {
     callStack: [...s.callStack],
     inlineMenu: s.inlineMenu ? [...s.inlineMenu] : null,
     shownScreens: [...s.shownScreens],
-    screenEnding: s.screenEnding ? { ...s.screenEnding } : null
+    screenEnding: s.screenEnding ? { ...s.screenEnding } : null,
+    tracks: { ...s.tracks },
+    stops: { ...s.stops },
+    volumes: { ...s.volumes }
   }
 }
 
@@ -261,19 +294,42 @@ function run(project: Project, s: PlayState): void {
           if (block.assetId) {
             s.soundSeq++
             s.sound = block.assetId
+            const range = soundRange(block.start, block.end)
+            s.soundEffect = {
+              assetId: block.assetId,
+              volume: volumeOf(block.volume),
+              fadeIn: Math.max(0, block.fadeIn ?? 0),
+              start: range.start,
+              end: range.end,
+              seq: ++s.audioSeq
+            }
           }
           break
         case 'playMusic':
           applyBlockToStage(s.stage, block)
           if (block.channel === 'music') s.musicLoop = block.loop
-          else {
+          else if (block.channel === 'ambient') {
             s.ambient = block.assetId
             s.ambientLoop = block.loop
           }
+          if (block.assetId) {
+            s.tracks[block.channel] = {
+              assetId: block.assetId,
+              loop: block.loop,
+              volume: volumeOf(block.volume),
+              fadeIn: Math.max(0, block.fadeIn),
+              seq: ++s.audioSeq
+            }
+          } else delete s.tracks[block.channel]
           break
         case 'stopMusic':
           applyBlockToStage(s.stage, block)
           if (block.channel === 'ambient') s.ambient = null
+          if (block.channel !== 'sound') delete s.tracks[block.channel]
+          s.stops[block.channel] = { fadeOut: Math.max(0, block.fadeOut), seq: ++s.audioSeq }
+          break
+        case 'volume':
+          s.volumes[block.channel] = { volume: volumeOf(block.volume), fade: Math.max(0, block.fade), seq: ++s.audioSeq }
           break
         default:
           applyBlockToStage(s.stage, block)
@@ -360,6 +416,11 @@ export function start(project: Project, sceneId: Id | null): PlayState {
     voice: null,
     ambient: null,
     ambientLoop: true,
+    tracks: {},
+    stops: {},
+    volumes: {},
+    soundEffect: null,
+    audioSeq: 0,
     line: null,
     ask: null,
     movie: null,

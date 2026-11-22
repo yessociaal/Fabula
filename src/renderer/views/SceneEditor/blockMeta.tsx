@@ -19,8 +19,10 @@ import {
   Sparkles,
   User,
   UserX,
+  Volume2,
   VolumeX
 } from 'lucide-react'
+import { channelName } from '@shared/audio'
 import { findBlockDef, findKit } from '@shared/kits/types'
 import type { Block } from '@shared/model'
 import { KitIcon } from '../../components/KitIcon'
@@ -54,6 +56,8 @@ export function iconFor(type: string, narration: boolean, size = 16): ReactNode 
       return <VolumeX size={size} />
     case 'playSound':
       return <Bell size={size} />
+    case 'volume':
+      return <Volume2 size={size} />
     case 'setVariable':
       return <Hash size={size} />
     case 'pause':
@@ -97,9 +101,11 @@ export function blockKindLabel(block: Block): string {
     case 'playMusic':
       return block.channel === 'ambient' ? 'Play ambient' : 'Play music'
     case 'stopMusic':
-      return block.channel === 'ambient' ? 'Stop ambient' : 'Stop music'
+      return block.channel === 'ambient' ? 'Stop ambient' : block.channel === 'sound' ? 'Stop sound' : 'Stop music'
     case 'playSound':
       return 'Play sound'
+    case 'volume':
+      return `Volume (${channelName(block.channel)})`
     case 'setVariable':
       return 'Variable'
     case 'pause':
